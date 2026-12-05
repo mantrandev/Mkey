@@ -76,7 +76,9 @@ khẩu, kể cả dấu nhắc `sudo` trong terminal.
 |---|---|
 | Đảo Alt ↔ Ctrl (hai bên) | phím cạnh Space (Cmd) làm việc của Ctrl |
 | Chuyển ứng dụng | thêm `Cmd+Tab` |
+| Chụp màn hình | `Cmd+Shift+3` cả màn hình; `Cmd+Shift+4` / `5` mở công cụ chụp, chọn vùng rồi Enter |
 | Lặp phím | chờ 225 ms, lặp mỗi 30 ms |
+| Terminal | phím tắt kiểu Mac cho Ghostty và Ptyxis (bảng bên dưới) |
 
 Mkey tự nhận ra kiểu đảo này:
 
@@ -88,10 +90,24 @@ Mkey tự nhận ra kiểu đảo này:
 
 `Super+Backspace` và `Super+Delete` cũng xoá dòng, kể cả khi không đảo.
 
-Khác với Mac:
+### Terminal
 
-- Terminal: copy/paste là `Cmd+Shift+C` / `Cmd+Shift+V`; `Cmd+C` ngắt lệnh. Xoá
-  dòng bằng `Cmd+U` / `Cmd+K`, vì `Cmd+Backspace` không dùng được ở đây.
+| Phím | Ghostty | Ptyxis |
+|---|---|---|
+| `Cmd+C` | copy; không bôi chọn thì ngắt lệnh | như Ghostty, nhưng còn bôi chọn thì vẫn là copy |
+| `Cmd+V`, `Cmd+A` | dán, chọn tất cả | như Ghostty |
+| `Cmd+K` | xoá màn hình | xoá màn hình và lịch sử cuộn |
+| `Cmd+T` `Cmd+N` `Cmd+W` `Cmd+Q` | tab mới, cửa sổ mới, đóng, thoát | như Ghostty |
+| `Cmd+F`, `Cmd+1`…`8` | tìm, chuyển tab | như Ghostty |
+| `Ctrl+C`, `Ctrl+D`, `Ctrl+R`… | gửi ký tự điều khiển như Mac | **không được**; dùng `Cmd+D`, `Cmd+R`… |
+| `Cmd+Backspace` / `Cmd+Delete` | xoá về đầu / cuối dòng | **không được**; dùng `Cmd+U` |
+
+Cấu hình Ghostty nằm trong `~/.config/ghostty/mkey-mac.conf` (bản gốc:
+`ghostty-mac.conf`), được nạp bằng một dòng `config-file` thêm vào config của
+bạn. Mở cửa sổ Ghostty mới hoặc nạp lại config để áp dụng.
+
+### Khác với Mac
+
 - Chuyển tab trình duyệt bằng `Cmd+PageUp` / `Cmd+PageDown`.
 - Thời gian chờ 225 ms khá ngắn. Nếu hay bị ra chữ đôi:
 
@@ -183,7 +199,8 @@ chuột ─────────evdev (chỉ đọc)─▶ bấm chuột = k�
 | `src/main.rs` | daemon: đọc thiết bị, gõ phím, phím tắt, `mkey toggle` |
 | `indicator.py` | biểu tượng VI/EN (StatusNotifierItem) |
 | `install.sh` | build, cài, cấp quyền, tạo service |
-| `gnome-mac.py` | cấu hình GNOME kiểu Mac |
+| `gnome-mac.py` | cấu hình GNOME và terminal kiểu Mac |
+| `ghostty-mac.conf` | phím tắt Ghostty |
 
 uinput chỉ gửi được mã phím, nên 67 chữ tiếng Việt được gán vào 34 mã phím trống
 qua tuỳ chọn XKB `mkey:vni` (mỗi phím 4 tầng, tầng 3 và 4 dùng `<LVL3>`).

@@ -18,7 +18,7 @@ Ubuntu enables by default, and `python3-gi`.
 
 As on macOS, `Super+Backspace` deletes to the start of the line and
 `Super+Delete` to the end, in either mode. It selects with Shift+Home/End, so it
-does not work in terminals; use `Ctrl+U` / `Ctrl+K` there (`Cmd+U` / `Cmd+K`
+does not work in terminals other than the configured Ghostty; use `Ctrl+U` / `Ctrl+K` there (`Cmd+U` / `Cmd+K`
 with the swap below).
 
 For a Mac-like keyboard, run this after `install.sh`, then reboot:
@@ -28,8 +28,8 @@ For a Mac-like keyboard, run this after `install.sh`, then reboot:
 It swaps Alt (where Cmd sits) with Ctrl system-wide, makes `Cmd+Tab` switch
 applications, and sets the key repeat to 225 ms delay, 30 ms interval. Mkey
 notices the swap, so `Cmd+Backspace` deletes the line, and `Ctrl+Space` stays on
-the key labelled Ctrl. In terminals, copy and paste are `Cmd+Shift+C` and
-`Cmd+Shift+V`.
+the key labelled Ctrl. It also sets Mac-like terminal shortcuts in Ghostty and
+Ptyxis; see [HUONG-DAN.md](HUONG-DAN.md).
 
 If the keyboard misbehaves: `systemctl --user disable --now mkey`. The keyboards
 are released as soon as the process exits.
