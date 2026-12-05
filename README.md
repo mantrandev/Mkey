@@ -1,93 +1,59 @@
-# Mkey
+# Mkey cho Linux (Rust)
 
-Fork từ [OpenKey](https://github.com/tuyenvm/OpenKey)
+Bộ gõ tiếng Việt kiểu **VNI**, bảng mã **Unicode**, chính tả kiểu mới (hoà, khoẻ,
+thuỷ) cho Ubuntu GNOME chạy **Wayland**. Không dùng IBus hay Fcitx.
 
-| Bản | Kiểu gõ | Link |
-|---|---|---|
-| Đầy đủ (Telex + VNI) | Telex / VNI | [Mkey-v0.0.7.dmg](https://github.com/mantrandev/Mkey/releases/tag/v0.0.7) |
-| VNI only | VNI (cố định) | [Mkey-vni-v0.0.7.dmg](https://github.com/mantrandev/Mkey/releases/tag/vni-v0.0.7) |
-| Telex only | Telex (cố định) | [Mkey-telex-v0.0.7.dmg](https://github.com/mantrandev/Mkey/releases/tag/telex-v0.0.7) |
+Đây là nhánh `feat/linux-rust`. Bản macOS (Telex / VNI) nằm ở nhánh
+[`main`](https://github.com/mantrandev/Mkey/tree/main).
 
-## Screenshot
-
-![Mkey menu](docs/screenshot.png)
+📖 **[Hướng dẫn đầy đủ](Sources/linux-rs/HUONG-DAN.md)** ·
+[English summary](Sources/linux-rs/README.md)
 
 ## Tính năng
 
-- **Kiểu gõ:** Telex, VNI
-- **Bảng mã:** Unicode
-- **Phím tắt chuyển ngôn ngữ:** `Ctrl + Space`
-- **Menu bar SwiftUI** — hiển thị `M` (tiếng Việt) hoặc `E` (tiếng Anh)
-- **Gõ dấu** ở bất kì chỗ nào trong từ ở VNI
-  - MinhBeo1 | MinhBe1o -> MinhBéo
-  - Diu91 | D9i1u -> Đíu
-
-## Yêu cầu
-
-macOS 13.0+ (Ventura), Apple Silicon
-
-**Gatekeeper:** Vì app chưa được notarize, cần bỏ chặn thủ công sau khi cài:  
-*System Settings → Privacy & Security* → tìm `Mkey` → bấm **Open Anyway**.
-
-**Accessibility:** Cấp quyền để app hoạt động:  
-*System Settings → Privacy & Security → Accessibility* → bật `Mkey`.
-
-**Text Input:** Để Mkey hoạt động mượt, chỉ giữ **một** input source là `U.S.` (English) trong *System Settings → Keyboard → Text Input → Input Sources*. Xoá hết các input source tiếng Việt (Telex/VNI) của macOS — Mkey tự xử lý phần gõ.
-
-![Text Input config](docs/text-input.png)
+- Gõ VNI, `Ctrl+Space` bật/tắt, thanh trên cùng hiện **VI** / **EN**
+- Tuỳ chọn bàn phím kiểu Mac: đảo Alt ↔ Ctrl, `Cmd+Tab`, `Cmd+Backspace`, phím
+  tắt terminal (Ghostty, Ptyxis), chụp màn hình, lặp phím nhanh
+- Tuỳ chọn F1–F12 là phím F thật trên bàn phím dùng driver `hid_apple`
 
 ## Cài đặt
 
-**Homebrew (khuyến nghị):**
+Đã dùng trên Ubuntu 26.04.1 LTS, layout `us`. Hãy gỡ bộ gõ tiếng Việt khác trước
+(xem [mục 1 của hướng dẫn](Sources/linux-rs/HUONG-DAN.md#1-cài-đặt)).
 
 ```bash
-brew tap mantrandev/tap
-brew install --cask mantrandev/tap/mkey
-xattr -dr com.apple.quarantine /Applications/Mkey.app
+sudo apt install cargo git
+```
+```bash
+git clone -b feat/linux-rust https://github.com/mantrandev/Mkey.git ~/Mkey
+```
+```bash
+~/Mkey/Sources/linux-rs/install.sh
 ```
 
-Bản cố định một kiểu gõ — chỉ cài **một** trong ba, chúng dùng chung `Mkey.app`:
+Tuỳ chọn, bàn phím kiểu Mac:
 
 ```bash
-brew install --cask mantrandev/tap/mkey-vni
-brew install --cask mantrandev/tap/mkey-telex
+~/Mkey/Sources/linux-rs/gnome-mac.py
 ```
 
-**Nâng cấp:**
+Tuỳ chọn, F1–F12 (cắm bàn phím trước khi chạy):
 
 ```bash
-brew upgrade --cask mantrandev/tap/mkey
-xattr -dr com.apple.quarantine /Applications/Mkey.app
+~/Mkey/Sources/linux-rs/fn-keys.sh
 ```
 
-Bước `xattr` là bắt buộc sau **mỗi** lần cài hoặc nâng cấp: Homebrew gắn `com.apple.quarantine` lên app, và vì app chưa notarize nên Gatekeeper chặn không cho mở. Cờ `--no-quarantine` đã bị bỏ từ Homebrew 6, và `HOMEBREW_CASK_OPTS="--no-quarantine"` cũng không còn tác dụng — đã kiểm chứng trên Homebrew 6.0.17.
+Sau đó **khởi động lại máy**.
 
-**Thủ công:**
+## Lưu ý bảo mật
 
-1. Tải `Mkey.dmg` từ [Releases](https://github.com/mantrandev/Mkey/releases)
-2. Mở DMG, kéo `Mkey.app` vào thư mục `Applications`
-
-**Sau khi cài (cả hai cách):**
-
-1. Mở `Mkey` — hệ thống sẽ yêu cầu cấp quyền Accessibility
-2. Vào *System Settings → Privacy & Security → Accessibility* → bật `Mkey`
-3. Mở lại `Mkey`
-
-## Build
-
-Mở `Sources/macOS/Mkey.xcodeproj`, chọn scheme `Mkey`, build.
-
-- **Debug:** bundle ID `com.mantrandev.mkey.dev`
-- **Release:** bundle ID `com.mantrandev.mkey`
-
-## Icon
-
-App icon là pixel-art 8-bit sinh từ vector, không sửa `.icns` bằng tay:
+Mkey cần user nằm trong group `input`. Khi đó mọi chương trình chạy bằng user của
+bạn đều đọc được phím gõ. Bàn phím gặp sự cố thì tắt Mkey:
 
 ```bash
-./design/make-icon.sh
+systemctl --user disable --now mkey
 ```
 
-Script render `design/Icon.svg` qua Chrome headless ở đủ 10 kích cỡ iconset (16→1024) rồi `iconutil` đóng thành `Sources/macOS/ModernKey/Resources/Icon.icns`.
+## Giấy phép
 
-Chữ M vẽ trên lưới **16×16**, cố ý chọn 16 vì 1024/16, 512/16 … 16/16 đều là số nguyên — mọi biên pixel rơi đúng lưới ở mọi kích cỡ nên không sinh pixel antialias. Ảnh chỉ có 1 màu và 0 pixel alpha trung gian, nhờ đó `.icns` còn 42KB thay vì 130KB. Đổi sang lưới không chia hết (12×12, 24×24) sẽ mất tính chất này.
+[GPL-3.0](LICENSE). Fork từ [OpenKey](https://github.com/tuyenvm/OpenKey).
