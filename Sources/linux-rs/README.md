@@ -1,5 +1,7 @@
 # Mkey for Linux
 
+Hướng dẫn đầy đủ bằng tiếng Việt: [HUONG-DAN.md](HUONG-DAN.md).
+
 Vietnamese input (VNI, Unicode, modern orthography) for GNOME on Wayland.
 It reads the keyboards through evdev and types through uinput, so no IBus or
 Fcitx is involved. Remove or disable other Vietnamese input methods first.
