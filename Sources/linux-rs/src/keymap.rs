@@ -3,6 +3,9 @@
 
 pub const BACKSPACE: u16 = 14;
 pub const SPACE: u16 = 57;
+pub const HOME: u16 = 102;
+pub const END: u16 = 107;
+pub const DELETE: u16 = 111;
 pub const CAPSLOCK: u16 = 58;
 pub const LEFTSHIFT: u16 = 42;
 pub const RIGHTSHIFT: u16 = 54;
@@ -48,42 +51,16 @@ const LETTERS: [(u16, char); 26] = [
 const VIETNAMESE: &str = "áàảãạăắằẳẵặâấầẩẫậéèẻẽẹêếềểễệíìỉĩịóòỏõọôốồổỗộơớờởỡợúùủũụưứừửữựýỳỷỹỵđ";
 
 /// Spare keys as (evdev code, XKB name). All stay below XKB keycode 256 so
-/// XWayland clients see them too, and none is a common multimedia key.
+/// XWayland clients see them too, none is a common multimedia key, and each one
+/// is known to Chromium: it silently drops key codes missing from its own table
+/// (130, 151 or 218 among them), which GTK would happily accept.
 const SPARE: [(u16, &str); 34] = [
-    (183, "FK13"),
-    (184, "FK14"),
-    (185, "FK15"),
-    (186, "FK16"),
-    (187, "FK17"),
-    (188, "FK18"),
-    (189, "FK19"),
-    (190, "FK20"),
-    (191, "FK21"),
-    (192, "FK22"),
-    (193, "FK23"),
-    (194, "FK24"),
-    (129, "AGAI"),
-    (130, "PROP"),
-    (131, "UNDO"),
-    (132, "FRNT"),
-    (134, "OPEN"),
-    (136, "FIND"),
-    (151, "I159"),
-    (153, "I161"),
-    (170, "I178"),
-    (175, "I183"),
-    (181, "I189"),
-    (182, "I190"),
-    (218, "I226"),
-    (219, "I227"),
-    (220, "I228"),
-    (221, "I229"),
-    (222, "I230"),
-    (233, "I241"),
-    (235, "I243"),
-    (117, "KPEQ"),
-    (179, "I187"),
-    (180, "I188"),
+    (183, "FK13"), (184, "FK14"), (185, "FK15"), (186, "FK16"), (187, "FK17"), (188, "FK18"),
+    (189, "FK19"), (190, "FK20"), (191, "FK21"), (192, "FK22"), (193, "FK23"), (194, "FK24"),
+    (129, "AGAI"), (89, "AB11"), (131, "UNDO"), (132, "FRNT"), (134, "OPEN"), (136, "FIND"),
+    (90, "KATA"), (91, "HIRA"), (92, "HENK"), (93, "HKTG"), (181, "I189"), (182, "I190"),
+    (94, "MUHE"), (121, "I129"), (122, "HNGL"), (123, "HJCV"), (124, "AE13"), (233, "I241"),
+    (235, "I243"), (117, "KPEQ"), (179, "I187"), (180, "I188"),
 ];
 
 /// One synthetic keystroke.
@@ -178,6 +155,28 @@ mod tests {
                 assert!(!seen.contains(&id), "duplicate stroke for {c}");
                 seen.push(id);
             }
+        }
+    }
+
+    /// Codes verified to reach a text field in Chromium (Brave).
+    #[test]
+    fn spare_keys_are_ones_chromium_delivers() {
+        const DELIVERED: [std::ops::RangeInclusive<u16>; 9] = [
+            89..=94,
+            117..=117,
+            121..=124,
+            129..=129,
+            131..=137,
+            179..=182,
+            183..=194,
+            233..=233,
+            235..=235,
+        ];
+        for (code, name) in SPARE {
+            assert!(
+                DELIVERED.iter().any(|r| r.contains(&code)),
+                "{name} ({code})"
+            );
         }
     }
 

@@ -14,6 +14,21 @@ mode (VI or EN, `--` when the daemon is not running); its menu toggles it too,
 as does `mkey toggle`. The indicator needs GNOME's AppIndicator extension, which
 Ubuntu enables by default, and `python3-gi`.
 
+As on macOS, `Super+Backspace` deletes to the start of the line and
+`Super+Delete` to the end, in either mode. It selects with Shift+Home/End, so it
+does not work in terminals; use `Ctrl+U` / `Ctrl+K` there (`Cmd+U` / `Cmd+K`
+with the swap below).
+
+For a Mac-like keyboard, run this after `install.sh`, then reboot:
+
+    ./gnome-mac.py          # ./gnome-mac.py --undo to go back
+
+It swaps Alt (where Cmd sits) with Ctrl system-wide, makes `Cmd+Tab` switch
+applications, and sets the key repeat to 225 ms delay, 30 ms interval. Mkey
+notices the swap, so `Cmd+Backspace` deletes the line, and `Ctrl+Space` stays on
+the key labelled Ctrl. In terminals, copy and paste are `Cmd+Shift+C` and
+`Cmd+Shift+V`.
+
 If the keyboard misbehaves: `systemctl --user disable --now mkey`. The keyboards
 are released as soon as the process exits.
 
@@ -23,6 +38,10 @@ uinput can only send key codes. The XKB option `mkey:vni` puts the 67
 non-ASCII Vietnamese letters (and their capitals) on 34 spare key codes. The
 files are generated from the Rust tables by `mkey print-xkb` and
 `mkey print-rules`.
+
+GNOME does not re-read these files while running: after an update that changes
+them, reboot (switching the input layout away and back also works). Only key
+codes that Chromium knows can be used, because it drops the others.
 
 ## Limitations
 
