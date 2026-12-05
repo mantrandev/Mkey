@@ -56,8 +56,25 @@ RestartSec=2
 [Install]
 WantedBy=graphical-session.target
 UNIT
-systemctl --user daemon-reload
-systemctl --user enable mkey.service
 
-echo "Done. Log out and back in so the 'input' group applies; mkey then starts by itself."
+# Top bar indicator (VI / EN).
+install -Dm755 indicator.py "$HOME/.local/share/mkey/indicator.py"
+cat >"$unit/mkey-indicator.service" <<'UNIT'
+[Unit]
+Description=Mkey top bar indicator
+PartOf=graphical-session.target
+After=graphical-session.target
+
+[Service]
+ExecStart=/usr/bin/python3 %h/.local/share/mkey/indicator.py
+Restart=on-failure
+RestartSec=2
+
+[Install]
+WantedBy=graphical-session.target
+UNIT
+systemctl --user daemon-reload
+systemctl --user enable mkey.service mkey-indicator.service
+
+echo "Done. Reboot so the 'input' group applies (logging out may not be enough)."
 echo "If the keyboard misbehaves: systemctl --user disable --now mkey"

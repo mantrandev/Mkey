@@ -4,9 +4,13 @@ mod keymap;
 mod vni_tests;
 
 use std::collections::{HashMap, HashSet};
+use std::io::{Read, Write};
+use std::os::unix::net::{UnixListener, UnixStream};
 use std::path::PathBuf;
 use std::process::Command;
-use std::sync::mpsc::{channel, RecvTimeoutError, Sender};
+use std::os::unix::fs::MetadataExt;
+use std::sync::mpsc::{channel, Sender};
+use std::sync::{Arc, Mutex};
 use std::thread;
 use std::time::{Duration, Instant};
 
@@ -18,8 +22,11 @@ use keymap::*;
 
 const VIRTUAL_NAME: &str = "Mkey Virtual Keyboard";
 const RESCAN: Duration = Duration::from_secs(3);
+/// GNOME's default key repeat delay, used when the setting cannot be read.
+const DEFAULT_REPEAT_DELAY: Duration = Duration::from_millis(500);
 const RELEASE: i32 = 0;
 const PRESS: i32 = 1;
+#[cfg(test)]
 const REPEAT: i32 = 2;
 
 enum Message {
@@ -29,6 +36,7 @@ enum Message {
         value: i32,
     },
     Click,
+    Toggle,
     Gone(PathBuf),
 }
 
@@ -109,11 +117,35 @@ fn read_device(path: PathBuf, mut device: Device, kind: Kind, tx: Sender<Message
     let _ = tx.send(Message::Gone(path));
 }
 
-fn scan(open: &mut HashSet<PathBuf>, capslock: &mut Option<bool>, tx: &Sender<Message>) {
-    for (path, device) in evdev::enumerate() {
-        if open.contains(&path) {
+/// Device nodes already looked at, by path and inode: a replugged device gets a
+/// new inode even when it reuses a name.
+type Seen = Arc<Mutex<HashMap<PathBuf, u64>>>;
+
+/// Starts a reader for every new input device and returns how many it started.
+///
+/// Only new nodes are opened. Closing an evdev node takes around 10 ms, so
+/// reopening them all stalls long enough to make applications repeat keys.
+fn scan(seen: &Seen, capslock: &mut Option<bool>, tx: &Sender<Message>) -> usize {
+    let Ok(entries) = std::fs::read_dir("/dev/input") else {
+        return 0;
+    };
+    let mut started = 0;
+    for entry in entries.flatten() {
+        let path = entry.path();
+        if !entry.file_name().to_string_lossy().starts_with("event") {
             continue;
         }
+        let Ok(inode) = entry.metadata().map(|m| m.ino()) else {
+            continue;
+        };
+        if seen.lock().unwrap().get(&path) == Some(&inode) {
+            continue;
+        }
+        // Fails while udev has not set the permissions yet; retried next time.
+        let Ok(device) = Device::open(&path) else {
+            continue;
+        };
+        seen.lock().unwrap().insert(path.clone(), inode);
         let Some(kind) = classify(&device) else {
             continue;
         };
@@ -123,10 +155,11 @@ fn scan(open: &mut HashSet<PathBuf>, capslock: &mut Option<bool>, tx: &Sender<Me
                 .ok()
                 .map(|l| l.contains(LedType::LED_CAPSL));
         }
-        open.insert(path.clone());
+        started += 1;
         let tx = tx.clone();
         thread::spawn(move || read_device(path, device, kind, tx));
     }
+    started
 }
 
 /// Where the synthetic key events go.
@@ -151,6 +184,11 @@ struct Daemon<O: Output> {
     down: HashSet<u16>,
     /// Presses we replaced; their release must not be forwarded.
     swallowed: HashSet<u16>,
+    /// The latest non-modifier press: the only key the compositor may repeat.
+    last_press: Option<(u16, Instant)>,
+    repeat_delay: Duration,
+    /// Where the current mode is published for the indicator.
+    status: Option<PathBuf>,
 }
 
 impl<O: Output> Daemon<O> {
@@ -163,6 +201,28 @@ impl<O: Output> Daemon<O> {
             held: HashMap::new(),
             down: HashSet::new(),
             swallowed: HashSet::new(),
+            last_press: None,
+            repeat_delay: DEFAULT_REPEAT_DELAY,
+            status: None,
+        }
+    }
+
+    /// Writes "vi" or "en" to the status file, if there is one.
+    fn publish(&self) {
+        let Some(path) = &self.status else { return };
+        let mode = if self.enabled { "vi" } else { "en" };
+        if let Err(e) = std::fs::write(path, mode) {
+            eprintln!("mkey: cannot write {}: {e}", path.display());
+        }
+    }
+
+    /// The compositor repeats a key held past its delay, typing characters the
+    /// engine never saw. Forget the word when that has happened to `code`.
+    fn check_compositor_repeat(&mut self, code: u16) {
+        if let Some((last, at)) = self.last_press {
+            if last == code && !self.swallowed.contains(&code) && at.elapsed() >= self.repeat_delay {
+                self.engine.reset();
+            }
         }
     }
 
@@ -244,6 +304,9 @@ impl<O: Output> Daemon<O> {
 
     fn toggle(&mut self) {
         self.enabled = !self.enabled;
+        self.engine.reset();
+        self.publish();
+        eprintln!("mkey: Vietnamese {}", if self.enabled { "on" } else { "off" });
         let body = if self.enabled {
             "Tiếng Việt (VNI): bật"
         } else {
@@ -273,40 +336,38 @@ impl<O: Output> Daemon<O> {
                 self.held.insert(code, device);
             }
             RELEASE => {
+                self.check_compositor_repeat(code);
                 self.held.remove(&code);
                 if self.swallowed.remove(&code) {
                     return Ok(());
                 }
                 return self.emit(code, RELEASE);
             }
-            _ => {}
+            // The kernel's autorepeat (typically after 250 ms) is not what
+            // applications see: the compositor repeats on its own timer.
+            _ => {
+                self.check_compositor_repeat(code);
+                return Ok(());
+            }
         }
 
         match code {
             LEFTSHIFT | RIGHTSHIFT | LEFTCTRL | RIGHTCTRL | LEFTALT | RIGHTALT | LEFTMETA
             | RIGHTMETA => return self.emit(code, value),
             CAPSLOCK => {
-                if value == PRESS {
-                    self.capslock = !self.capslock;
-                }
+                self.capslock = !self.capslock;
                 return self.emit(code, value);
             }
-            _ => {}
+            _ => self.last_press = Some((code, Instant::now())),
         }
 
         let ctrl = self.any_held(&[LEFTCTRL, RIGHTCTRL]);
         let other = self.any_held(&[LEFTALT, RIGHTALT, LEFTMETA, RIGHTMETA]);
         let shift = self.any_held(&[LEFTSHIFT, RIGHTSHIFT]);
 
-        if value == PRESS && code == SPACE && ctrl && !other && !shift {
-            self.engine.reset();
+        if code == SPACE && ctrl && !other && !shift {
             self.swallowed.insert(code);
             self.toggle();
-            return Ok(());
-        }
-
-        if value == REPEAT && self.swallowed.contains(&code) {
-            self.engine.reset();
             return Ok(());
         }
 
@@ -322,7 +383,7 @@ impl<O: Output> Daemon<O> {
 
         let c = match char_of(code) {
             // Shift + digit is punctuation, hence a word break.
-            Some(c) if value == PRESS && !(shift && c.is_ascii_digit()) => c,
+            Some(c) if !(shift && c.is_ascii_digit()) => c,
             _ => {
                 self.engine.reset();
                 return self.emit(code, value);
@@ -367,6 +428,55 @@ fn virtual_keyboard() -> std::io::Result<VirtualDevice> {
         .build()
 }
 
+fn runtime_file(name: &str) -> Option<PathBuf> {
+    std::env::var_os("XDG_RUNTIME_DIR").map(|dir| PathBuf::from(dir).join(name))
+}
+
+/// Accepts `mkey toggle` requests.
+fn listen(tx: Sender<Message>) {
+    let Some(path) = runtime_file("mkey.sock") else {
+        return;
+    };
+    // Left behind by a previous run.
+    let _ = std::fs::remove_file(&path);
+    let listener = match UnixListener::bind(&path) {
+        Ok(listener) => listener,
+        Err(e) => return eprintln!("mkey: cannot listen on {}: {e}", path.display()),
+    };
+    thread::spawn(move || {
+        for mut stream in listener.incoming().flatten() {
+            let mut command = String::new();
+            if stream.read_to_string(&mut command).is_ok()
+                && command == "toggle"
+                && tx.send(Message::Toggle).is_err()
+            {
+                return;
+            }
+        }
+    });
+}
+
+fn request_toggle() -> std::io::Result<()> {
+    let path = runtime_file("mkey.sock")
+        .ok_or_else(|| std::io::Error::other("XDG_RUNTIME_DIR is not set"))?;
+    UnixStream::connect(path)?.write_all(b"toggle")
+}
+
+/// Parses `gsettings` output such as `uint32 500`.
+fn parse_delay(output: &str) -> Option<Duration> {
+    let millis = output.split_whitespace().last()?.parse().ok()?;
+    Some(Duration::from_millis(millis))
+}
+
+fn repeat_delay() -> Duration {
+    Command::new("gsettings")
+        .args(["get", "org.gnome.desktop.peripherals.keyboard", "delay"])
+        .output()
+        .ok()
+        .and_then(|o| parse_delay(&String::from_utf8_lossy(&o.stdout)))
+        .unwrap_or(DEFAULT_REPEAT_DELAY)
+}
+
 fn run() -> std::io::Result<()> {
     let output = virtual_keyboard().map_err(|e| {
         std::io::Error::new(e.kind(), format!("cannot create the uinput device: {e}"))
@@ -375,35 +485,40 @@ fn run() -> std::io::Result<()> {
     thread::sleep(Duration::from_millis(500));
 
     let (tx, rx) = channel();
-    let mut open = HashSet::new();
+    let seen = Seen::default();
     let mut capslock = None;
-    scan(&mut open, &mut capslock, &tx);
-    if open.is_empty() {
+    if scan(&seen, &mut capslock, &tx) == 0 {
         eprintln!("mkey: no readable input device; is this user in the `input` group?");
     }
     let mut daemon = Daemon::new(output, capslock.unwrap_or(false));
+    daemon.repeat_delay = repeat_delay();
+    daemon.status = runtime_file("mkey.state");
+    daemon.publish();
+    listen(tx.clone());
 
-    let mut scanned = Instant::now();
-    loop {
-        match rx.recv_timeout(RESCAN) {
-            Ok(Message::Key {
+    // Hot-plugged devices are picked up off the thread that types.
+    let (scanner_seen, scanner_tx) = (seen.clone(), tx);
+    thread::spawn(move || loop {
+        thread::sleep(RESCAN);
+        scan(&scanner_seen, &mut None, &scanner_tx);
+    });
+
+    for message in rx {
+        match message {
+            Message::Key {
                 device,
                 code,
                 value,
-            }) => daemon.key(device, code, value)?,
-            Ok(Message::Click) => daemon.engine.reset(),
-            Ok(Message::Gone(path)) => {
+            } => daemon.key(device, code, value)?,
+            Message::Click => daemon.engine.reset(),
+            Message::Toggle => daemon.toggle(),
+            Message::Gone(path) => {
                 daemon.gone(&path)?;
-                open.remove(&path);
+                seen.lock().unwrap().remove(&path);
             }
-            Err(RecvTimeoutError::Timeout) => {}
-            Err(RecvTimeoutError::Disconnected) => return Ok(()),
-        }
-        if scanned.elapsed() >= RESCAN {
-            scan(&mut open, &mut capslock, &tx);
-            scanned = Instant::now();
         }
     }
+    Ok(())
 }
 
 fn main() {
@@ -414,10 +529,16 @@ fn main() {
                 std::process::exit(1);
             }
         }
+        Some("toggle") => {
+            if let Err(e) = request_toggle() {
+                eprintln!("mkey: is the daemon running? {e}");
+                std::process::exit(1);
+            }
+        }
         Some("print-xkb") => print!("{}", keymap::xkb_symbols()),
         Some("print-rules") => print!("{}", keymap::xkb_rules()),
         Some(_) => {
-            eprintln!("usage: mkey [print-xkb | print-rules]");
+            eprintln!("usage: mkey [toggle | print-xkb | print-rules]");
             std::process::exit(2);
         }
     }
@@ -548,5 +669,51 @@ mod tests {
         send(&mut d, LEFTCTRL, RELEASE);
         type_text(&mut d, "a1");
         assert_eq!(d.output.text, "a1");
+    }
+
+    /// A key held past the kernel's delay but not the compositor's.
+    #[test]
+    fn kernel_repeat_is_ignored() {
+        let mut d = daemon(false);
+        d.repeat_delay = Duration::from_secs(3600);
+        for c in "tie6ng1".chars() {
+            send(&mut d, code(c), PRESS);
+            send(&mut d, code(c), REPEAT);
+            send(&mut d, code(c), REPEAT);
+            send(&mut d, code(c), RELEASE);
+        }
+        assert_eq!(d.output.text, "tiếng");
+    }
+
+    #[test]
+    fn compositor_repeat_ends_the_word() {
+        let mut d = daemon(false);
+        d.repeat_delay = Duration::ZERO;
+        send(&mut d, code('a'), PRESS);
+        send(&mut d, code('a'), RELEASE);
+        d.repeat_delay = Duration::from_secs(3600);
+        type_text(&mut d, "1");
+        assert_eq!(d.output.text, "a1");
+    }
+
+    /// Releasing an older key late says nothing about repeating.
+    #[test]
+    fn slow_release_during_rollover_keeps_the_word() {
+        let mut d = daemon(false);
+        d.repeat_delay = Duration::from_secs(3600);
+        send(&mut d, code('m'), PRESS);
+        send(&mut d, code('a'), PRESS);
+        d.repeat_delay = Duration::ZERO;
+        send(&mut d, code('m'), RELEASE);
+        d.repeat_delay = Duration::from_secs(3600);
+        send(&mut d, code('a'), RELEASE);
+        type_text(&mut d, "1");
+        assert_eq!(d.output.text, "má");
+    }
+
+    #[test]
+    fn reads_the_repeat_delay() {
+        assert_eq!(parse_delay("uint32 500\n"), Some(Duration::from_millis(500)));
+        assert_eq!(parse_delay(""), None);
     }
 }

@@ -7,9 +7,12 @@ Fcitx is involved. Remove or disable other Vietnamese input methods first.
 ## Install
 
     sudo apt install cargo
-    ./install.sh        # then log out and back in
+    ./install.sh        # then reboot
 
-`Ctrl+Space` turns Vietnamese typing on and off.
+`Ctrl+Space` turns Vietnamese typing on and off. The top bar shows the current
+mode (VI or EN, `--` when the daemon is not running); its menu toggles it too,
+as does `mkey toggle`. The indicator needs GNOME's AppIndicator extension, which
+Ubuntu enables by default, and `python3-gi`.
 
 If the keyboard misbehaves: `systemctl --user disable --now mkey`. The keyboards
 are released as soon as the process exits.
