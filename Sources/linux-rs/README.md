@@ -31,6 +31,9 @@ notices the swap, so `Cmd+Backspace` deletes the line, and `Ctrl+Space` stays on
 the key labelled Ctrl. It also sets Mac-like terminal shortcuts in Ghostty and
 Ptyxis; see [HUONG-DAN.md](HUONG-DAN.md).
 
+A keyboard with an Apple USB ID sends media keys on the F row; `./fn-keys.sh`
+makes F1-F12 plain function keys (`--undo` to go back).
+
 If the keyboard misbehaves: `systemctl --user disable --now mkey`. The keyboards
 are released as soon as the process exits.
 

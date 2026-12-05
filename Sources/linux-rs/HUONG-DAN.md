@@ -90,6 +90,25 @@ Mkey tự nhận ra kiểu đảo này:
 
 `Super+Backspace` và `Super+Delete` cũng xoá dòng, kể cả khi không đảo.
 
+### Hàng phím F1–F12
+
+Bàn phím mang mã USB của Apple (ở máy này là `2.4G Dongle`, `05ac:024f`) được
+driver `hid_apple` điều khiển, nên hàng F mặc định ra âm lượng, độ sáng như trên
+Mac. Để F1–F12 là phím F thật (hotkey trong game), cắm bàn phím rồi chạy:
+
+```bash
+~/Mkey/Sources/linux-rs/fn-keys.sh
+```
+
+Phím âm lượng chuyển sang `Fn` + phím F. Cài đặt có hiệu lực ngay và còn sau khi
+khởi động lại. Quay lại như cũ:
+
+```bash
+~/Mkey/Sources/linux-rs/fn-keys.sh --undo
+```
+
+Kiểm tra: `cat /sys/module/hid_apple/parameters/fnmode` ra `2`.
+
 ### Terminal
 
 | Phím | Ghostty | Ptyxis |
@@ -179,6 +198,12 @@ sudo rm /etc/udev/rules.d/99-mkey-uinput.rules /etc/modules-load.d/uinput.conf
 sudo gpasswd -d $USER input
 ```
 
+Nếu đã chạy `fn-keys.sh`:
+
+```bash
+~/Mkey/Sources/linux-rs/fn-keys.sh --undo
+```
+
 Cuối cùng bỏ `mkey:vni` khỏi `xkb-options` (nếu không còn tuỳ chọn nào khác):
 
 ```bash
@@ -200,6 +225,7 @@ chuột ─────────evdev (chỉ đọc)─▶ bấm chuột = k�
 | `indicator.py` | biểu tượng VI/EN (StatusNotifierItem) |
 | `install.sh` | build, cài, cấp quyền, tạo service |
 | `gnome-mac.py` | cấu hình GNOME và terminal kiểu Mac |
+| `fn-keys.sh` | F1–F12 là phím F trên bàn phím dùng `hid_apple` |
 | `ghostty-mac.conf` | phím tắt Ghostty |
 
 uinput chỉ gửi được mã phím, nên 67 chữ tiếng Việt được gán vào 34 mã phím trống
