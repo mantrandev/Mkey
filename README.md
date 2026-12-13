@@ -2,7 +2,7 @@
 
 Fork từ [OpenKey](https://github.com/tuyenvm/OpenKey)
 
-[**Mkey-vni-v0.0.7.dmg**](https://github.com/mantrandev/Mkey/releases/tag/vni-v0.0.7)
+[**Mkey-vni-v0.0.8.dmg**](https://github.com/mantrandev/Mkey/releases/tag/vni-v0.0.8)
 
 ## Screenshot
 

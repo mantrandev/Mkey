@@ -50,6 +50,8 @@ extern "C" {
                                @"com.sublimetext.2",
                              ];
     
+    NSArray* _skipEmptyCharacterApp = @[@"com.microsoft.teams2"];
+    
     //app which error with unicode Compound
     NSArray* _unicodeCompoundApp = @[@"com.apple.",
                                      @"com.google.Chrome", @"com.brave.Browser",
@@ -329,6 +331,10 @@ extern "C" {
         CFRelease(_newEventUp);
     }
     
+    bool needsEmptyCharacter() {
+        return vFixRecommendBrowser && ![_skipEmptyCharacterApp containsObject:FRONT_APP];
+    }
+    
     void SendVirtualKey(const Byte& vKey) {
         CGEventRef eventVkeyDown = CGEventCreateKeyboardEvent (myEventSource, vKey, true);
         CGEventRef eventVkeyUp = CGEventCreateKeyboardEvent (myEventSource, vKey, false);
@@ -517,7 +523,7 @@ extern "C" {
     
     void handleMacro() {
         //fix autocomplete
-        if (vFixRecommendBrowser) {
+        if (needsEmptyCharacter()) {
             SendEmptyCharacter();
             pData->backspaceCount++;
         }
@@ -682,7 +688,7 @@ extern "C" {
             } else if (pData->code == vWillProcess || pData->code == vRestore || pData->code == vRestoreAndStartNewSession) { //handle result signal
                 
                 //fix autocomplete
-                if (vFixRecommendBrowser && pData->extCode != 4) {
+                if (pData->extCode != 4 && needsEmptyCharacter()) {
                     if (vFixChromiumBrowser && [_unicodeCompoundApp containsObject:FRONT_APP]) {
                         if (pData->backspaceCount > 0) {
                             SendShiftAndLeftArrow();
