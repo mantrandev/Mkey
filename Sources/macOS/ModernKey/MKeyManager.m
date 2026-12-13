@@ -9,6 +9,7 @@
 #import "MKeyManager.h"
 
 extern void MKeyInit(void);
+extern void RequestNewSession(void);
 extern CGEventRef MKeyCallback(CGEventTapProxy proxy,
                                CGEventType type,
                                CGEventRef event,
@@ -21,6 +22,18 @@ static CFMachPortRef      eventTap;
 static CGEventMask        eventMask;
 static CFRunLoopSourceRef runLoopSource;
 static CFRunLoopRef       _eventTapRunLoop = NULL;
+
+static CGEventRef eventTapCallback(CGEventTapProxy proxy,
+                                   CGEventType type,
+                                   CGEventRef event,
+                                   void *refcon) {
+    if (type == kCGEventTapDisabledByTimeout || type == kCGEventTapDisabledByUserInput) {
+        RequestNewSession();
+        CGEventTapEnable(eventTap, true);
+        return event;
+    }
+    return MKeyCallback(proxy, type, event, refcon);
+}
 
 +(BOOL)isInited {
     return _isInited;
@@ -44,7 +57,7 @@ static CFRunLoopRef       _eventTapRunLoop = NULL;
                                 kCGHeadInsertEventTap,
                                 0,
                                 eventMask,
-                                MKeyCallback,
+                                eventTapCallback,
                                 NULL);
 
     if (!eventTap) {
