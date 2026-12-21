@@ -7,9 +7,11 @@
 //
 
 #import "MKeyManager.h"
+#import <os/log.h>
 
 extern void MKeyInit(void);
 extern void RequestNewSession(void);
+extern os_log_t _mkeyLog;
 extern CGEventRef MKeyCallback(CGEventTapProxy proxy,
                                CGEventType type,
                                CGEventRef event,
@@ -28,11 +30,19 @@ static CGEventRef eventTapCallback(CGEventTapProxy proxy,
                                    CGEventRef event,
                                    void *refcon) {
     if (type == kCGEventTapDisabledByTimeout || type == kCGEventTapDisabledByUserInput) {
+        os_log(_mkeyLog, "tap disabled by %{public}s, re-enabling",
+               type == kCGEventTapDisabledByTimeout ? "timeout" : "user input");
         RequestNewSession();
         CGEventTapEnable(eventTap, true);
         return event;
     }
-    return MKeyCallback(proxy, type, event, refcon);
+    uint64_t start = clock_gettime_nsec_np(CLOCK_UPTIME_RAW);
+    CGEventRef result = MKeyCallback(proxy, type, event, refcon);
+    uint64_t elapsedMs = (clock_gettime_nsec_np(CLOCK_UPTIME_RAW) - start) / 1000000;
+    if (elapsedMs >= 50) {
+        os_log(_mkeyLog, "slow callback type=%d took=%llums", type, elapsedMs);
+    }
+    return result;
 }
 
 +(BOOL)isInited {
@@ -61,9 +71,10 @@ static CGEventRef eventTapCallback(CGEventTapProxy proxy,
                                 NULL);
 
     if (!eventTap) {
-        fprintf(stderr, "failed to create event tap\n");
+        os_log(_mkeyLog, "failed to create event tap");
         return NO;
     }
+    os_log(_mkeyLog, "event tap started");
 
     _isInited = YES;
     _eventTapRunLoop = CFRunLoopGetCurrent();
@@ -79,6 +90,7 @@ static CGEventRef eventTapCallback(CGEventTapProxy proxy,
     CFRelease(eventTap);
     eventTap = nil;
     _eventTapRunLoop = NULL;
+    os_log(_mkeyLog, "event tap stopped");
     _isInited = NO;
 
     return YES;

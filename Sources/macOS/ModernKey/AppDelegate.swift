@@ -8,10 +8,16 @@
 import AppKit
 import Carbon
 import ServiceManagement
+import os
 
 final class AppDelegate: NSObject, NSApplicationDelegate {
+    private let log = Logger(subsystem: "com.mantrandev.mkey", category: "app")
+    private var secureInputOn = false
+
     func applicationDidFinishLaunching(_ notification: Notification) {
+        log.log("launched version \(Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "", privacy: .public) accessibility=\(MJAccessibilityIsEnabled(), privacy: .public)")
         registerNotifications()
+        watchSecureInput()
         updateCurrentLang()
 
         guard MJAccessibilityIsEnabled() else {
@@ -75,13 +81,33 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         ws.addObserver(self, selector: #selector(activeAppChanged), name: NSWorkspace.didActivateApplicationNotification, object: nil)
     }
 
-    @objc private func keyboardSourceChanged() { updateCurrentLang() }
+    @objc private func keyboardSourceChanged() {
+        updateCurrentLang()
+        log.log("keyboard source changed english=\(vCurrentLangIsEn, privacy: .public)")
+    }
+
+    private func watchSecureInput() {
+        Timer.scheduledTimer(withTimeInterval: 2, repeats: true) { [weak self] _ in
+            guard let self else { return }
+            let on = IsSecureEventInputEnabled()
+            guard on != self.secureInputOn else { return }
+            self.secureInputOn = on
+            let app = NSWorkspace.shared.frontmostApplication?.bundleIdentifier ?? "unknown"
+            self.log.log("secure input \(on ? "on" : "off", privacy: .public) front=\(app, privacy: .public)")
+        }
+    }
     @objc private func receiveWake() {
+        log.log("wake")
         DispatchQueue.global(qos: .default).async { MKeyManager.initEventTap() }
     }
-    @objc private func receiveSleep() { MKeyManager.stopEventTap() }
+    @objc private func receiveSleep() {
+        log.log("sleep")
+        MKeyManager.stopEventTap()
+    }
     @objc private func activeSpaceChanged() { RequestNewSession() }
     @objc private func activeAppChanged() {
+        let app = NSWorkspace.shared.frontmostApplication?.bundleIdentifier ?? "unknown"
+        log.log("active app \(app, privacy: .public) vietnamese=\(vLanguage, privacy: .public) secureInput=\(IsSecureEventInputEnabled(), privacy: .public)")
         if vUseSmartSwitchKey == 1 && MKeyManager.isInited() {
             OnActiveAppChanged()
         }

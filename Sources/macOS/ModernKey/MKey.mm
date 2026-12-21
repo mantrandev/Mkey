@@ -10,6 +10,7 @@
 #import <Foundation/Foundation.h>
 #import "Engine.h"
 #import "MKeyCallbacks.h"
+#import <os/log.h>
 
 #define FRONT_APP [[NSWorkspace sharedWorkspace] frontmostApplication].bundleIdentifier
 #define OTHER_CONTROL_KEY (_flag & kCGEventFlagMaskCommand) || (_flag & kCGEventFlagMaskControl) || \
@@ -83,6 +84,8 @@ extern "C" {
     vector<Byte> savedSmartSwitchKeyData; ////use for smart switch key
     
     NSString* _frontMostApp = @"UnknownApp";
+    
+    os_log_t _mkeyLog = os_log_create("com.mantrandev.mkey", "engine");
     
     void MKeyInit() {
         //load saved data
@@ -708,6 +711,9 @@ extern "C" {
                         SendBackspace();
                     }
                 }
+                
+                os_log(_mkeyLog, "replace app=%{public}@ code=%d backspaces=%d chars=%d stepByStep=%d",
+                       FRONT_APP, pData->code, pData->backspaceCount, pData->newCharCount, vSendKeyStepByStep);
                 
                 //send new character
                 if (!vSendKeyStepByStep) {
